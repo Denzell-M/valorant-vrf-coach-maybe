@@ -3,7 +3,9 @@ that fails for a map without constants or a projection that does not fit."""
 from __future__ import annotations
 
 import json
+import struct
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -32,6 +34,20 @@ class MinimapTests(TempDirTestCase):
 
     def test_pos_y_drives_u_and_pos_x_drives_v(self):
         self.assertEqual(minimap.project(1.0, 100.0, CONSTANTS), (210.0, 23.0))
+
+    def test_overlay_embeds_png_and_bounds_sampled_points_without_ids(self):
+        image = (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR"
+                 + struct.pack(">II", 100, 80))
+        svg = minimap.render_overlay(
+            image, np.array([0.5, 0.1, 0.2, 0.3, -0.1, np.nan]),
+            np.array([0.5, 0.1, 0.2, 0.3, 0.5, 0.2]), max_points=2,
+        )
+        self.assertIn('width="100" height="80"', svg)
+        self.assertIn("data:image/png;base64,", svg)
+        self.assertEqual(svg.count("<circle "), 2)
+        self.assertNotIn("character_net_guid", svg)
+        with self.assertRaises(ValueError):
+            minimap.render_overlay(image, np.array([0.5]), np.array([0.5]), max_points=0)
 
     def test_the_park_slot_needs_both_x_and_z(self):
         self.assertTrue(minimap.parked(-50000.0, -49900.0))

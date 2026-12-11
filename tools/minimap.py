@@ -16,11 +16,14 @@ Only the range shows a too-small scale, which containment passes.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import struct
 import sys
 from pathlib import Path
 
 import numpy as np
+from atomic_io import atomic_write_text, refuse_input_path
 from wire_bits import read_parquet
 
 #: Parked rows: x -50,879..-49,091 and z -49,920..-49,785 (21,301 rows, 4 exports).
@@ -51,16 +54,64 @@ def parked(pos_x, pos_z):
     return (abs(pos_x - PARK_X) <= PARK_RADIUS) & (abs(pos_z - PARK_Z) <= PARK_RADIUS)
 
 
+def png_dimensions(data: bytes) -> tuple[int, int]:
+    """Read a PNG's dimensions from IHDR; reject other or truncated files."""
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        raise ValueError("map image must be a PNG with an IHDR header")
+    width, height = struct.unpack(">II", data[16:24])
+    if not width or not height:
+        raise ValueError("map image has zero dimensions")
+    return width, height
+
+
+def render_overlay(image: bytes, u, v, max_points: int = 10000) -> str:
+    """Create a local-only, identifier-free SVG; its replay-derived tracks stay sensitive."""
+    if max_points < 1:
+        raise ValueError("max_points must be at least 1")
+    width, height = png_dimensions(image)
+    valid = np.flatnonzero(np.isfinite(u) & np.isfinite(v) & (u >= 0) & (u <= 1)
+                           & (v >= 0) & (v <= 1))
+    if valid.size > max_points:
+        valid = valid[np.linspace(0, valid.size - 1, max_points, dtype=np.int64)]
+    radius = max(1.4, min(width, height) * 0.0017)
+    circles = "\n".join(
+        f'<circle cx="{u[i] * width:.2f}" cy="{v[i] * height:.2f}" r="{radius:.2f}"/>'
+        for i in valid
+    )
+    data_uri = base64.b64encode(image).decode("ascii")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            f'viewBox="0 0 {width} {height}">\n'
+            f'<rect x="0" y="0" width="{width}" height="{height}" fill="#090c12"/>\n'
+            f'<image x="0" y="0" width="{width}" height="{height}" '
+            f'href="data:image/png;base64,{data_uri}"/>\n'
+            '<g fill="#00ff5a" fill-opacity="0.82" stroke="#07130a" stroke-width="0.7">\n'
+            f'{circles}\n</g>\n</svg>\n')
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--export", type=Path, required=True, help="directory written by `vrfkit export`")
     ap.add_argument("--maps", type=Path, required=True, help="valorant-api.com /v1/maps JSON")
+    ap.add_argument("--map-image", type=Path, help="local PNG minimap; enables a private SVG overlay")
+    ap.add_argument("--overlay-svg", type=Path, help="local SVG output; requires --map-image")
+    ap.add_argument("--max-overlay-points", type=int, default=10000,
+                    help="maximum deterministic movement samples in the SVG (default: 10000)")
     args = ap.parse_args(argv)
+    if (args.map_image is None) != (args.overlay_svg is None):
+        ap.error("--map-image and --overlay-svg must be supplied together")
+    if args.max_overlay_points < 1:
+        ap.error("--max-overlay-points must be at least 1")
     try:
         manifest = json.loads((args.export / "manifest.json").read_text(encoding="utf-8"))
         map_url = manifest["level_names_and_times"][0]["name"]
         constants = load_constants(args.maps, map_url)
         table = read_parquet(args.export / "movement.parquet", columns=["pos_x", "pos_y", "pos_z"])
+        image = args.map_image.read_bytes() if args.map_image else None
+        if image is not None:
+            png_dimensions(image)
+            refuse_input_path(args.overlay_svg, [args.maps, args.map_image,
+                                                 args.export / "manifest.json",
+                                                 *args.export.glob("*.parquet")])
     except (OSError, ValueError, KeyError, IndexError) as exc:
         print(f"FAILED: {exc}", file=sys.stderr)
         return 1
@@ -78,6 +129,10 @@ def main(argv=None) -> int:
     if share < MIN_INSIDE:
         print(f"FAILED: {share:.4%} of live rows inside, below {MIN_INSIDE:.0%}", file=sys.stderr)
         return 1
+    if image is not None:
+        atomic_write_text(args.overlay_svg, render_overlay(
+            image, u[inside], v[inside], args.max_overlay_points))
+        print(f"  wrote local overlay: {args.overlay_svg}")
     return 0
 
 

@@ -486,6 +486,22 @@ of the rest have negative `vel_z` (median about -1,600 cm/s, against 0 in
 range): the map has no floor, so players leave the minimap while falling. Clamp
 or drop by `vel_z`.
 
+For each map/build, check both the normalized bounds and an overlay on the
+matching minimap image. Containment alone does not prove calibration: compare
+the projected tracks with the image footprint. The 2D projection does not
+assign floors, prove collision geometry, or estimate walking time.
+`minimap.py` can create an identifier-free SVG overlay locally with
+`--map-image` and `--overlay-svg`; it embeds the supplied PNG and caps the
+deterministic point sample. The points are still replay-derived and sensitive;
+keep the SVG under ignored `out/`.
+
+```bash
+.venv/bin/python tools/minimap.py --export <local-export> \
+  --maps out/map_calibration/maps.json \
+  --map-image <local-minimap.png> \
+  --overlay-svg out/map_calibration/overlay.svg
+```
+
 ### `ReplicatedMovement.location` is world units, at a per-class level
 
 Non-player actors -- ability projectiles, smokes, walls, pawns, dropped weapons --
