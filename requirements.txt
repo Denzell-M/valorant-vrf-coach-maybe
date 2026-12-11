@@ -1,4 +1,5 @@
 # Python dependencies of tools/ and tools/tests; the Rust workspace needs none.
-# Both are required: most tools test modules import them.
+# PyArrow and NumPy support existing extractors; DuckDB supports local SQL audits.
 pyarrow>=15
 numpy>=1.26
+duckdb>=1.1

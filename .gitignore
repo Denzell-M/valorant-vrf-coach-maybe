@@ -3,6 +3,7 @@ target/
 **/*.rs.bk
 __pycache__/
 *.py[cod]
+.venv/
 
 # Local checkout of the reference C# sources; never committed.
 /.refsrc/
@@ -21,6 +22,7 @@ Thumbs.db
 # Session-local assistant notes.
 /MEMORY.md
 
-# Agent and local worktrees of this repo.
+# Agent notes and local worktrees of this repo.
 /.claude/
+/.goose/
 /.worktrees/

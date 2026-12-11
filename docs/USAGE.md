@@ -783,8 +783,71 @@ matrix derived from `cargo metadata` ([`CONTRIBUTING.md`](../CONTRIBUTING.md#bef
 
 ## 5. `tools/` reference
 
-`pip install -r requirements.txt` first (pyarrow, numpy) -- everything below
-needs it.
+The Python analysis scripts below use `pyarrow` and `numpy`; install them with
+`pip install -r requirements.txt` before running those scripts. Rust-native
+audit examples use the workspace's existing Rust dependencies and do not
+require Python, `pyarrow`, or `duckdb`.
+
+### Rust-native decode audits (no Python)
+
+`decode_coverage_audit` reads a `.vrf` directly. It reports the ReplayData block
+verdict separately from coarse field coverage and explicitly warns that semantic
+completeness is unknown. It skips checkpoint decoding:
+
+```bash
+cargo run -p vrfkit --no-default-features --example decode_coverage_audit -- vrf/match.vrf
+```
+
+This direct reader example also compiles without the Parquet/export feature:
+`cargo check -p vrfkit --no-default-features --example decode_coverage_audit`.
+
+`audit_export_coverage` reads finished main and checkpoint Parquet tables and
+reports aggregate typed/raw-only counts plus up to 20 raw-only group/field
+identities per table. It never prints raw bytes, field values, or actor/player
+GUIDs. A raw-only row is preserved content without a typed value, not a
+semantic-completeness or content-loss percentage:
+
+```bash
+cargo run -p vrf-export --features parquet --example audit_export_coverage -- \
+  out/match/fields.parquet out/match/checkpoint_fields.parquet \
+  out/match2/fields.parquet out/match2/checkpoint_fields.parquet
+```
+
+The `audit_fastarray_1311` example separately checks exact numeric FastArray
+framing in measured candidate windows. A successful framing walk does not assign
+property names or gameplay meanings. See [the local research notes](GAS_AND_PATCHVOLUME_INVESTIGATION.md)
+for the route grammar and limits. See [decode coverage audit notes](DECODE_COVERAGE_AUDIT.md)
+for the direct `.vrf` audit's scope and caveats.
+
+These audits may print aggregate counts and bounded group/field identities;
+they do not print raw bytes or decoded field values. Keep all replay exports and
+reports local under `out/`, which is Git-ignored, and avoid sharing them.
+
+### DuckDB export inventory
+
+For schema and raw/typed coverage comparisons, use the local Python environment.
+Python tooling is optional for Rust parsing; the virtual environment keeps
+analysis dependencies out of system Python:
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python tools/audit_decode_exports.py \
+  --export out/match --export out/match2 \
+  --out out/decode_inventory_local.md
+```
+
+Use a new report path each run; the tool refuses to overwrite. `.venv/` and
+`out/` are ignored by Git. Keep export directories under `out/`: replay and
+Parquet files are also ignored by their file patterns, but a manifest outside
+`out/` is not globally ignored. DuckDB reads local Parquet and manifests; it
+reports counts, bounded field/group names, and movement row-count agreement.
+It never selects raw payload values or player/actor identifier columns. This is
+an inventory and comparison aid, not a decoder or a semantic-completeness score.
+The manifest's main and checkpoint counters remain distinct, and movement rows
+are checked against `quality.movement_rows`; that count is not a one-to-one
+reconciliation with raw-less movement RPC field rows. Schema differences between
+matches can be content-specific and are not automatically patch drift.
 
 ### Generators
 
