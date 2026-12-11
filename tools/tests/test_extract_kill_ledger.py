@@ -208,6 +208,14 @@ class IntegrationTests(TempDirTestCase):
         self.assertEqual(got['counts']['matched_pairs'],1)
         self.assertEqual(got['counts']['state']['entities'],1)
 
+    def test_measured_13_11_export_is_joined(self):
+        t = self.tmp()
+        export=make_export(t/'export',build='++Ares-Core+release-13.11')
+        got=tool.extract(export)
+        self.assertEqual(got['provenance']['replay_build'],'++Ares-Core+release-13.11')
+        self.assertEqual(got['counts']['matched_pairs'],1)
+        self.assertEqual(got['counts']['state']['entities'],1)
+
     def test_unmeasured_build_fails_through_the_cli_without_writing(self):
         root=self.tmp(); export=make_export(root/'export',build='++Ares-Core+release-13.07')
         out=root/'ledger.json'

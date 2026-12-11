@@ -173,6 +173,7 @@ impl MeasuredArrayRoutes {
                 RequestedIgnoreActors,
                 ActiveBlinds,
             ]),
+            "++Ares-Core+release-13.11" => Self::of(&[KillData]),
             _ => Self::NONE,
         }
     }
@@ -262,6 +263,8 @@ mod tests {
         RequestedIgnoreActors,
         ActiveBlinds,
     ];
+    /// 13.11: KillData only, independently framing- and raw-to-child-checked on main/checkpoints.
+    const B1311: &[Route] = &[KillData];
 
     /// Every supported branch and the routes it admits, in the order of
     /// `vrf_transform::ALL_VERSIONS`. A change to the gate is a change to this
@@ -294,9 +297,9 @@ mod tests {
         ("++Ares-Core+release-13.08", B1308),
         ("++Ares-Core+release-13.09", ALL),
         ("++Ares-Core+release-13.10", ALL),
-        // The local 13.11 replay validates the transform/stream, but array
-        // child layouts have not been measured well enough to admit routes.
-        ("++Ares-Core+release-13.11", &[]),
+        // Six local 13.11 exports independently validate KillData framing and
+        // declarations; no other array route is admitted by that evidence.
+        ("++Ares-Core+release-13.11", B1311),
     ];
 
     #[test]

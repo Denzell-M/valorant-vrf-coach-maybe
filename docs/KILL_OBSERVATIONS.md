@@ -65,10 +65,15 @@ hashed before and after; a changed input fails the run.
 
 ## Measured builds
 
-Both tools accept 11.06--12.09, 13.01--13.06 and 13.08--13.10 (`MEASURED_BUILDS`) and refuse
-12.10, 12.11, 13.00 and any future build before reading a row, even one whose
-declarations happen to match: parser support is not enough, and those three
-builds emit no KillData children.
+Both tools accept 11.06--12.09, 13.01--13.06, 13.08--13.11 (`MEASURED_BUILDS`) and refuse
+12.10, 12.11, 13.00 and any other unmeasured build before reading a row, even
+one whose declarations happen to match: parser support is not enough, and
+those three builds emit no KillData children. Build 13.11 is admitted for the
+measured `KillData` route only; this does not enable unrelated array routes.
+Its local regression evidence validates raw framing, raw-to-child equality,
+kill/death/round joins, and checkpoint snapshots, while preserving a small set
+of unmatched death events. Detailed local replay-derived counts remain under
+ignored `out/` rather than in this tracked reference.
 
 | Exports | Validated deaths | Complete main entities | Joins | Unmatched deaths / observations | Finisher revisions | Checkpoint snapshots matched | Lag (ms) |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -79,10 +84,13 @@ builds emit no KillData children.
 | 2 (13.09) | 308 | 307 | 307 | 1 / 0 | 0 | 3,079 | 8-11 |
 | 27 (13.10) | 2,803 | 2,784 | 2,784 | 19 / 0 | 5 | 21,874 | 8-18 |
 
-In every run no join was ambiguous, no checkpoint snapshot was unresolved,
-every finisher revision changed the state (all `false` to `true`), and every
-unmatched observation kept same-round, same-victim context with a different
-killer. A 100 ms lag cap changed no match. The 714-export run was also checked
-by an independent identity reconstruction and join comparison; on 13.06 the
-event row counts read straight from `events.parquet` and the standalone
-observation document both matched.
+For the cohorts tabulated above (through 13.10), no join was ambiguous, no
+checkpoint snapshot was unresolved, every finisher revision changed the state
+(all `false` to `true`), and every unmatched observation kept same-round,
+same-victim context with a different killer. A 100 ms lag cap changed no
+match. The 714-export run was also checked by an independent identity
+reconstruction and join comparison; on 13.06 the event row counts read
+straight from `events.parquet` and the standalone observation document both
+matched. On 13.11, any death without a unique `KillData` match remains
+unmatched; the separate damage/death route may provide a validated kill event
+without filling `KillData` fields.
